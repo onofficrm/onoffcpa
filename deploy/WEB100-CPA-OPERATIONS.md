@@ -1,0 +1,85 @@
+# WEB100 × 온오프CPA 운영 반영 런북
+
+> 코드·검증 산출물: `md/web100-cpa-shared-integration-handoff.md`, `WEB100-CPA-INTEGRATION-PROMPT.md`  
+> Nginx 스니펫: `deploy/nginx/web100-shared-location.conf`
+
+## 현재 스냅샷 (2026-12-14)
+
+| 항목 | 상태 |
+| --- | --- |
+| `https://onoffcpa.icrm.co.kr/web100/` | **404** (게이트웨이 미반영) |
+| 온오프CPA 오리진 | `115.68.168.240`, 응답 `Server: Apache` |
+| 워크스테이션 → `rebuildonoff@115.68.168.240` SSH | **22 타임아웃/거부** → VPS 경유 FTP (`deploy/workstation-web100-cpa-ops-via-vps.sh`) |
+| WEB100 운영 `.env` CPA 키 | `remote-install-web100.sh` 반영 **완료** (2026-12-14 재배포) |
+| 로컬 `verify:cpa-integration` | PASS (`C:\dev\web100`, `npx tsx scripts/verify-cpa-integration.ts`) |
+| Nginx 스니펫 구문 | `deploy/nginx/test-web100-shared-syntax.sh` 로 minimal `http{}` 래핑 시 **syntax ok** (iCRM VPS `nginx -t` 기준) |
+
+Apache-only 오리진에서는 스니펫의 `sub_filter`를 그대로 쓰기 어렵습니다. iwinv에서 **HTTPS용 사용자 Nginx include**가 가능한지 호스팅 패널/지원으로 먼저 확인하세요. 불가하면 동일 동작의 리버스 프록시(Apache `mod_proxy`+`mod_substitute` 또는 별도 프록시) 대안을 검토합니다.
+
+## 1. Nginx 백업·검증·반영 (승인 후)
+
+**전제:** 오리진에 Nginx HTTPS `server` 블록 편집 권한(또는 동등 프록시).
+
+1. 기존 vhost 백업 (파일명·경로는 호스팅마다 다름).
+   - 예: `cp -a …/onoffcpa.icrm.co.kr.conf …/backups/onoffcpa-nginx-$(date +%Y%m%d%H%M%S).conf`
+2. HTTPS `server { … }` **안쪽**에 `include …/web100-shared-location.conf;` 추가.
+   - `/plugin`, `/api`, `/admin`, `/bbs`, `/plugin/onoff-builder-bridge` 등 기존 `location`보다 **덮어쓰지 않도록** 순서·우선순위 확인 (`^~ /web100/`).
+3. 구문 검사: `nginx -t` → 성공 시에만 `nginx -s reload` (또는 호스팅 제공 reload 명령).
+4. 로컬에서 스니펫만 검사:  
+   `bash deploy/nginx/test-web100-shared-syntax.sh`
+
+**FTP (로컬 21/22 차단 시 VPS 경유):**
+
+```bash
+# 연결만 확인
+WEB100_CPA_FTP_PROBE_ONLY=1 bash deploy/workstation-web100-cpa-ops-via-vps.sh
+# campaign_web100.php · apply_web100_cpa_campaign.php · _common.php · nginx 스니펫 업로드
+bash deploy/workstation-web100-cpa-ops-via-vps.sh
+```
+
+`~/.config/onoffmarketing/ftp.env` (`FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, 선택 `FTP_PORT`) — Git 금지, CI `FTP_*`와 동일 계정. 업로드 후 패널에서 `web100-shared-location.conf` include 경로 지정.
+
+**SSH 우회:** iCRM VPS `115.68.230.52` 경유 FTP — `onoff-builder-2/docs/production/p6-onoff-icrm-site-operations.md` § FTP 반영 참고.
+
+## 2. WEB100 운영 배포 (CPA 브리지 env)
+
+`build/deploy/remote-install-web100.sh`가 아래 키를 `.env`에 없으면 추가합니다(값은 공개 엔드포인트).
+
+- `CPA_PROXY_ORIGIN=https://onoffcpa.icrm.co.kr`
+- `ONOFFCPA_CONVERSION_ENABLED=true`
+- `ONOFFCPA_CONVERSION_URL=https://onoffcpa.icrm.co.kr/plugin/linkconnect/api/receive.php`
+
+배포:
+
+```powershell
+cd C:\dev\web100; npm run build
+powershell -ExecutionPolicy Bypass -File deploy/push-web100-icrm.ps1
+```
+
+## 3. draft 캠페인 등록 (활성화·공개 금지)
+
+1. 온오프CPA에 `campaign_web100.php`·`install/apply_web100_cpa_campaign.php` 반영(FTP/CI deploy).
+2. **광고주 `mt_id` 또는 `advertiser_mb_id` 확정** (온오프마케팅/WEB100 광고주).
+3. 최고관리자 또는 seed 토큰으로 1회 실행:  
+   `https://onoffcpa.icrm.co.kr/plugin/linkconnect/install/apply_web100_cpa_campaign.php?action=run&advertiser_mb_id={mb_id}`
+4. 관리자 → 캠페인 목록에서 `CPA-WEB100`, 상태 **검수중(draft)**, 랜딩 `https://onoffcpa.icrm.co.kr/web100/` 확인.
+5. **사용자 승인 전 금지:** `activate`, 파트너 링크·단가 확정·정산 테스트.
+
+## 4. E2E 검증 (Nginx + WEB100 배포 + draft 후)
+
+프롬프트 체크리스트 (`WEB100-CPA-INTEGRATION-PROMPT.md` § 검증):
+
+- `/web100/` 및 중첩 JS/CSS/이미지/`/web100/api/*` 200
+- `X-Robots-Tag: noindex`, canonical은 `web100.icrm.co.kr`
+- 직접 `web100.icrm.co.kr` 동작 유지, CPA 경로에 카카오 CTA 없음
+- 테스트 파트너 링크 **클릭만** → 전환 0
+- 신규 상담 1건 → 전환 1
+- 동일 전화 10분 내 재제출 → 추가 전환 0
+- 테스트 개인정보 삭제
+
+## 5. 승인 대기 항목
+
+- Nginx(또는 대안 프록시) 운영 반영
+- WEB100 재배포(CPA env)
+- draft 캠페인 생성(광고주 ID)
+- 이후: 단가 확정 · 활성화 · 파트너 공개 · 광고비

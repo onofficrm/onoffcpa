@@ -1,0 +1,82 @@
+name: Deploy WEB100 CPA hotfix
+
+# Minimal FTP: draft campaign seed + nginx snippet path on docroot.
+# Does NOT run full repo deploy.yml.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugin/linkconnect/inc/campaign_web100.php'
+      - 'plugin/linkconnect/install/apply_web100_cpa_campaign.php'
+      - 'plugin/linkconnect/_common.php'
+      - 'deploy/nginx/web100-shared-location.conf'
+      - 'deploy/apache/web100-shared-proxy.htaccess'
+      - '.github/workflows/deploy-web100-cpa-hotfix.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: onoffcpa-web100-cpa-hotfix
+  cancel-in-progress: true
+
+jobs:
+  deploy-web100-cpa-hotfix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare WEB100 CPA bundle
+        run: |
+          ROOT=".deploy/web100-cpa-hotfix"
+          rm -rf "$ROOT"
+          FILES=(
+            "plugin/linkconnect/_common.php"
+            "plugin/linkconnect/inc/campaign_web100.php"
+            "plugin/linkconnect/install/apply_web100_cpa_campaign.php"
+            "deploy/nginx/web100-shared-location.conf"
+          )
+          for file in "${FILES[@]}"; do
+            test -f "$file"
+            mkdir -p "$ROOT/$(dirname "$file")"
+            cp "$file" "$ROOT/$file"
+          done
+          if [ -f deploy/apache/web100-shared-proxy.htaccess ]; then
+            mkdir -p "$ROOT/web100"
+            cp deploy/apache/web100-shared-proxy.htaccess "$ROOT/web100/.htaccess"
+          fi
+          find "$ROOT" -name '._*' -delete 2>/dev/null || true
+          php -l "$ROOT/plugin/linkconnect/_common.php"
+          php -l "$ROOT/plugin/linkconnect/inc/campaign_web100.php"
+          php -l "$ROOT/plugin/linkconnect/install/apply_web100_cpa_campaign.php"
+
+      - name: FTP upload WEB100 CPA hotfix
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: ${{ secrets.FTP_PORT }}
+          protocol: ftp
+          local-dir: .deploy/web100-cpa-hotfix/
+          server-dir: /public_html/
+          state-name: onoffcpa-web100-cpa-v1
+          dangerous-clean-slate: false
+          log-level: standard
+          timeout: 300000
+
+      - name: Post-deploy URL check
+        run: |
+          for path in \
+            "/plugin/linkconnect/install/apply_web100_cpa_campaign.php" \
+            "/web100/"; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr${path}" || echo "000")
+            echo "https://onoffcpa.icrm.co.kr${path} => HTTP ${code}"
+          done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/plugin/linkconnect/install/apply_web100_cpa_campaign.php" || echo "000")
+          if [ "$code" = "404" ]; then
+            echo "::error::apply_web100_cpa_campaign.php still 404"
+            exit 1
+          fi
