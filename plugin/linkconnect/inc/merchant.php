@@ -196,6 +196,29 @@ if (!function_exists('lc_merchant_update_status')) {
     }
 }
 
+if (!function_exists('lc_merchant_contract_campaign_exempt')) {
+    /**
+     * 플랫폼 admin 광고주는 CPA 계약 승인 없이 광고 등록·활성화 가능.
+     */
+    function lc_merchant_contract_campaign_exempt($mt_id)
+    {
+        $mt_id = (int) $mt_id;
+        if ($mt_id <= 0) {
+            return false;
+        }
+
+        $merchant = lc_get_merchant_by_id($mt_id);
+        if (!$merchant) {
+            return false;
+        }
+
+        $mb_id = strtolower(trim((string) ($merchant['mb_id'] ?? '')));
+        $company = trim((string) ($merchant['mt_company'] ?? ''));
+
+        return $mb_id === 'admin' || $company === 'admin';
+    }
+}
+
 if (!function_exists('lc_merchant_assign_campaigns')) {
     function lc_merchant_assign_campaigns($mt_id)
     {

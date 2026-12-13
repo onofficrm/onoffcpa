@@ -85,6 +85,40 @@ if ($method === 'POST') {
         lc_api_success($result);
     }
 
+    if ($action === 'cleanup_demo_admin_campaigns') {
+        if (!function_exists('lc_campaign_cleanup_demo_admin_advertisers')) {
+            lc_api_error('campaign_cleanup 모듈을 찾을 수 없습니다.', 'NOT_FOUND', 500);
+        }
+        $dry_run = !empty($body['dryRun']);
+        $result = lc_campaign_cleanup_demo_admin_advertisers(array(
+            'keep_companies'    => array('주대성'),
+            'dry_run'           => $dry_run,
+            'suspend_merchants' => !$dry_run,
+        ));
+        if (!$result['ok']) {
+            lc_api_error($result['message'], 'CLEANUP_FAILED', 400);
+        }
+        lc_api_success($result);
+    }
+
+    if ($action === 'cleanup_merchants_keep_only') {
+        if (!function_exists('lc_merchant_cleanup_keep_only')) {
+            lc_api_error('merchant_cleanup 모듈을 찾을 수 없습니다.', 'NOT_FOUND', 500);
+        }
+        if (!lc_is_super_admin()) {
+            lc_api_error('최고관리자만 광고주 일괄 삭제를 실행할 수 있습니다.', 'FORBIDDEN', 403);
+        }
+        $dry_run = !empty($body['dryRun']);
+        $result = lc_merchant_cleanup_keep_only(array(
+            'keep_company_needles' => array('주대성', '이동훈'),
+            'dry_run'              => $dry_run,
+        ));
+        if (!$result['ok']) {
+            lc_api_error($result['message'], 'CLEANUP_FAILED', 400);
+        }
+        lc_api_success($result);
+    }
+
     if ($action === 'apply_hasugu_cpa_campaign') {
         if (!function_exists('lc_campaign_ensure_hasugu_cpa')) {
             lc_api_error('hasugu_cpa 캠페인 모듈을 찾을 수 없습니다.', 'NOT_FOUND', 500);

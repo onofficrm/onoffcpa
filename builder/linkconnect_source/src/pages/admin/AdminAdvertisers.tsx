@@ -6,7 +6,14 @@ import {
   Search, Download, X, ShieldAlert,
   Wallet, Eye
 } from 'lucide-react';
-import { AdminMerchant, bulkAdminMerchants, fetchAdminMerchants, updateAdminMerchant, viewAsMerchant } from '../../lib/api';
+import {
+  AdminMerchant,
+  bulkAdminMerchants,
+  cleanupMerchantsKeepOnly,
+  fetchAdminMerchants,
+  updateAdminMerchant,
+  viewAsMerchant,
+} from '../../lib/api';
 import { isLcSuperAdmin } from '../../lib/auth';
 import { AdminEntityMetaPanel } from '../../components/AdminEntityMetaPanel';
 
@@ -21,6 +28,7 @@ export function AdminAdvertisers() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [cleanupRunning, setCleanupRunning] = useState(false);
   const isSuperAdmin = isLcSuperAdmin();
 
   const loadMerchants = useCallback(() => {
@@ -97,9 +105,43 @@ export function AdminAdvertisers() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const handleCleanupKeepOnly = async () => {
+    if (
+      !window.confirm(
+        '주대성·이동훈·admin 광고주만 남기고 나머지 광고주와 연결 데이터를 모두 삭제합니다. 되돌릴 수 없습니다. 계속할까요?',
+      )
+    ) {
+      return;
+    }
+    setCleanupRunning(true);
+    setActionError('');
+    try {
+      const result = await cleanupMerchantsKeepOnly(false);
+      alert(`${result.message}\n유지: ${result.kept?.map((k) => k.company).join(', ') || '-'}`);
+      loadMerchants();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '광고주 정리에 실패했습니다.');
+    } finally {
+      setCleanupRunning(false);
+    }
+  };
+
   return (
     <AdminLayout activeMenu="advertisers" title="광고주 관리" description="광고주별 광고상품, 광고비, 디비 처리 현황을 관리하세요.">
       
+      {isSuperAdmin && (
+        <div className="flex justify-end mb-4">
+          <button
+            type="button"
+            onClick={handleCleanupKeepOnly}
+            disabled={cleanupRunning}
+            className="border border-red-200 text-red-700 hover:bg-red-50 px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-60"
+          >
+            {cleanupRunning ? '정리 중...' : '주대성·이동훈·admin 외 삭제'}
+          </button>
+        </div>
+      )}
+
       {/* 6 Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
         <SummaryCard title="전체 광고주" value={String(summary.total)} suffix="곳" icon={<Building2 size={18} />} />

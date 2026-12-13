@@ -104,6 +104,12 @@ if (is_file(LC_PLUGIN_PATH . '/inc/campaign_promo_guide.php')) {
 if (is_file(LC_PLUGIN_PATH . '/inc/campaign_banktupt.php')) {
     require_once LC_PLUGIN_PATH . '/inc/campaign_banktupt.php';
 }
+if (is_file(LC_PLUGIN_PATH . '/inc/campaign_cleanup.php')) {
+    require_once LC_PLUGIN_PATH . '/inc/campaign_cleanup.php';
+}
+if (is_file(LC_PLUGIN_PATH . '/inc/merchant_cleanup.php')) {
+    require_once LC_PLUGIN_PATH . '/inc/merchant_cleanup.php';
+}
 if (is_file(LC_PLUGIN_PATH . '/inc/campaign_dasibom.php')) {
     require_once LC_PLUGIN_PATH . '/inc/campaign_dasibom.php';
 }

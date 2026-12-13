@@ -1165,6 +1165,10 @@ if (!function_exists('lc_campaign_require_approved_contract')) {
             return array('ok' => false, 'message' => '광고주를 선택해주세요.');
         }
 
+        if (function_exists('lc_merchant_contract_campaign_exempt') && lc_merchant_contract_campaign_exempt($mt_id)) {
+            return array('ok' => true, 'message' => '');
+        }
+
         if (!function_exists('lc_merchant_contract_is_fully_signed')) {
             return array('ok' => true, 'message' => '');
         }
@@ -1478,13 +1482,14 @@ if (!function_exists('lc_campaign_delete')) {
     /**
      * @return array{ok:bool,message:string}
      */
-    function lc_campaign_delete($cp_id)
+    function lc_campaign_delete($cp_id, array $options = array())
     {
         if (!lc_db_installed()) {
             return array('ok' => false, 'message' => 'DB가 설치되지 않았습니다.');
         }
 
-        if (!function_exists('lc_is_super_admin') || !lc_is_super_admin()) {
+        $system = !empty($options['system']);
+        if (!$system && (!function_exists('lc_is_super_admin') || !lc_is_super_admin())) {
             return array('ok' => false, 'message' => '삭제 권한이 없습니다.');
         }
 

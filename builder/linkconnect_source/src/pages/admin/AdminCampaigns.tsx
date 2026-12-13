@@ -14,6 +14,7 @@ import {
   fetchAdminMerchants,
   saveAdminCampaign,
   updateAdminCampaignStatus,
+  cleanupDemoAdminCampaigns,
 } from '../../lib/api';
 import { CPA_THUMBNAIL_ASPECT_CLASS, CPA_THUMBNAIL_SPEC, cpaThumbnailHint } from '../../lib/cpaThumbnail';
 import { optimizedImageUrl } from '../../lib/optimizedImage';
@@ -118,6 +119,7 @@ export function AdminCampaigns() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [guidePanel, setGuidePanel] = useState<AdminCampaign | null>(null);
+  const [cleanupRunning, setCleanupRunning] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
@@ -250,10 +252,45 @@ export function AdminCampaigns() {
     setEditForm((prev) => (prev ? { ...prev, ...patch } : prev));
   };
 
+  const handleCleanupDemoAdmin = async () => {
+    if (
+      !window.confirm(
+        '데모광고주·admin 광고주의 광고상품을 삭제(또는 종료)하고, 주대성 광고주 상품은 유지합니다. 계속할까요?',
+      )
+    ) {
+      return;
+    }
+    setCleanupRunning(true);
+    setError('');
+    setSuccessMessage('');
+    try {
+      const result = await cleanupDemoAdminCampaigns(false);
+      const deleted = result.deleted?.length ?? 0;
+      const ended = result.ended?.length ?? 0;
+      setSuccessMessage(
+        `${result.message} (삭제 ${deleted}건, 종료 ${ended}건)`,
+      );
+      await loadCampaigns();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '데모·admin 정리에 실패했습니다.');
+    } finally {
+      setCleanupRunning(false);
+    }
+  };
+
   return (
     <AdminLayout activeMenu="campaigns" title="광고상품 관리" description="CPA 광고상품의 단가, 운영상태, 승인/취소 기준을 관리하세요.">
       
-      <div className="flex justify-end mb-6">
+      <div className="flex flex-wrap justify-end gap-2 mb-6">
+        <button
+          type="button"
+          onClick={handleCleanupDemoAdmin}
+          disabled={cleanupRunning}
+          className="border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm transition-colors flex items-center gap-2 disabled:opacity-60"
+        >
+          {cleanupRunning ? <Loader2 size={18} className="animate-spin" /> : <Database size={18} />}
+          데모·admin 정리
+        </button>
         <button 
           onClick={handleCreateNew}
           className="bg-cyan-600 hover:bg-cyan-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm flex items-center gap-2"

@@ -955,6 +955,21 @@ export function cleanupDemoAdminCampaigns(dryRun = false) {
   });
 }
 
+export type CleanupMerchantsKeepOnlyResult = {
+  message: string;
+  dryRun: boolean;
+  kept: Array<{ mtId: number; company: string; mbId: string }>;
+  removed: Array<{ mtId: number; company: string; mbId: string }>;
+  failed: Array<{ mtId: number; company: string; mbId: string; reason: string }>;
+};
+
+export function cleanupMerchantsKeepOnly(dryRun = false) {
+  return adminApiPost<CleanupMerchantsKeepOnlyResult>('ops.php', {
+    action: 'cleanup_merchants_keep_only',
+    dryRun,
+  });
+}
+
 export type EventRoiItem = {
   evId: number;
   code: string;
