@@ -7,14 +7,18 @@
 
 | 항목 | 상태 |
 | --- | --- |
-| `https://onoffcpa.icrm.co.kr/web100/` | **404** (게이트웨이 미반영) |
+| `https://onoffcpa.icrm.co.kr/web100/` | **iwinv→VPS 아웃바운드 차단** 시 PHP/mod_proxy 게이트웨이 불가 → **DNS를 iCRM VPS로 올린 뒤** `deploy/nginx/onoffcpa.icrm.co.kr-edge.conf` 사용 |
 | 온오프CPA 오리진 | `115.68.168.240`, 응답 `Server: Apache` |
 | 워크스테이션 → `rebuildonoff@115.68.168.240` SSH | **22 타임아웃/거부** → VPS 경유 FTP (`deploy/workstation-web100-cpa-ops-via-vps.sh`) |
 | WEB100 운영 `.env` CPA 키 | `remote-install-web100.sh` 반영 **완료** (2026-12-14 재배포) |
 | 로컬 `verify:cpa-integration` | PASS (`C:\dev\web100`, `npx tsx scripts/verify-cpa-integration.ts`) |
 | Nginx 스니펫 구문 | `deploy/nginx/test-web100-shared-syntax.sh` 로 minimal `http{}` 래핑 시 **syntax ok** (iCRM VPS `nginx -t` 기준) |
 
-Apache-only 오리진에서는 스니펫의 `sub_filter`를 그대로 쓰기 어렵습니다. iwinv에서 **HTTPS용 사용자 Nginx include**가 가능한지 호스팅 패널/지원으로 먼저 확인하세요. 불가하면 동일 동작의 리버스 프록시(Apache `mod_proxy`+`mod_substitute` 또는 별도 프록시) 대안을 검토합니다.
+**iwinv(115.68.168.240)에서 WEB100 VPS(115.68.230.52)로 PHP/cURL·mod_proxy 아웃바운드가 타임아웃**되는 경우가 확인되었습니다. 이 경우 `.htaccess` PHP 게이트웨이·Apache `[P]`는 동작하지 않습니다.
+
+**권장 해결:** `onoffcpa.icrm.co.kr` A 레코드를 `115.68.230.52`로 변경 → iCRM VPS에 `onoffcpa.icrm.co.kr-edge.conf` + `snippets/web100-shared-location.conf` 활성화 → `certbot` → `nginx -t` → reload. 레거시 경로는 동일 conf의 `proxy_pass https://115.68.168.240` 로 유지.
+
+Apache-only 오리진(iwinv 단독 호스팅 유지 시)에서는 스니펫의 `sub_filter`를 그대로 쓰기 어렵습니다. iwinv에서 **HTTPS용 사용자 Nginx include**가 가능한지 호스팅 패널/지원으로 먼저 확인하세요. 불가하면 동일 동작의 리버스 프록시(Apache `mod_proxy`+`mod_substitute` 또는 별도 프록시) 대안을 검토합니다.
 
 ## 1. Nginx 백업·검증·반영 (승인 후)
 
