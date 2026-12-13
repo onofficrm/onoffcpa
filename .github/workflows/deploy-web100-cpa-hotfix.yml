@@ -12,7 +12,7 @@ on:
       - 'plugin/linkconnect/install/apply_web100_cpa_campaign.php'
       - 'plugin/linkconnect/_common.php'
       - 'deploy/nginx/web100-shared-location.conf'
-      - 'deploy/apache/web100-shared-proxy.htaccess'
+      - 'deploy/web100-gateway/**'
       - '.github/workflows/deploy-web100-cpa-hotfix.yml'
   workflow_dispatch:
 
@@ -43,9 +43,10 @@ jobs:
             mkdir -p "$ROOT/$(dirname "$file")"
             cp "$file" "$ROOT/$file"
           done
-          if [ -f deploy/apache/web100-shared-proxy.htaccess ]; then
+          if [ -d deploy/web100-gateway ]; then
             mkdir -p "$ROOT/web100"
-            cp deploy/apache/web100-shared-proxy.htaccess "$ROOT/web100/.htaccess"
+            cp deploy/web100-gateway/.htaccess "$ROOT/web100/.htaccess"
+            cp deploy/web100-gateway/gateway.php "$ROOT/web100/gateway.php"
           fi
           find "$ROOT" -name '._*' -delete 2>/dev/null || true
           php -l "$ROOT/plugin/linkconnect/_common.php"
@@ -80,3 +81,34 @@ jobs:
             echo "::error::apply_web100_cpa_campaign.php still 404"
             exit 1
           fi
+          web_code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/web100/" || echo "000")
+          if [ "$web_code" != "200" ]; then
+            echo "::error::/web100/ expected 200, got ${web_code}"
+            exit 1
+          fi
+
+      - name: Seed WEB100 draft campaign (admin)
+        env:
+          ADVERTISER_MB_ID: ${{ vars.WEB100_CPA_ADVERTISER_MB_ID || 'onoff_icrm01' }}
+        run: |
+          set -euo pipefail
+          ADMIN_ID=admin
+          TEMP_PASS='A123456@'
+          BASE=https://onoffcpa.icrm.co.kr
+          CJ=/tmp/web100_cpa_seed_cj.txt
+          rm -f "$CJ"
+          curl -sS -c "$CJ" -b "$CJ" "${BASE}/bbs/login.php" -o /dev/null
+          login_code=$(curl -sS -c "$CJ" -b "$CJ" -o /tmp/web100_cpa_login.html -w '%{http_code}' \
+            -X POST "${BASE}/bbs/login_check.php" \
+            --data-urlencode "mb_id=${ADMIN_ID}" \
+            --data-urlencode "mb_password=${TEMP_PASS}" \
+            --data-urlencode "url=/")
+          echo "login_check_http=${login_code}"
+          if [ "$login_code" != "302" ] && [ "$login_code" != "200" ]; then
+            echo "::warning::admin login failed — skip draft seed (run apply_web100_cpa_campaign.php manually)"
+            exit 0
+          fi
+          curl -sS -c "$CJ" -b "$CJ" \
+            "${BASE}/plugin/linkconnect/install/apply_web100_cpa_campaign.php?action=run&advertiser_mb_id=${ADVERTISER_MB_ID}" \
+            -o /tmp/web100_cpa_seed.json -w 'apply_http=%{http_code}\n'
+          cat /tmp/web100_cpa_seed.json
