@@ -1,4 +1,4 @@
-/** Public site header/footer nav links (OnOff CPA SPA). */
+/** Public site header/footer nav (OnOff CPA). */
 export interface NavLinkItem {
   to: string;
   label: string;
