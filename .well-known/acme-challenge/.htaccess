@@ -1,0 +1,5 @@
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.+)$ http://web100.icrm.co.kr/.well-known/acme-challenge/$1 [R=302,L]
+</IfModule>

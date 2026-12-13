@@ -14,6 +14,7 @@ on:
       - 'deploy/nginx/web100-shared-location.conf'
       - 'deploy/web100-gateway/**'
       - 'deploy/apache/**'
+      - '.well-known/acme-challenge/.htaccess'
       - '.github/workflows/deploy-web100-cpa-hotfix.yml'
   workflow_dispatch:
 
@@ -38,6 +39,7 @@ jobs:
             "plugin/linkconnect/inc/campaign_web100.php"
             "plugin/linkconnect/install/apply_web100_cpa_campaign.php"
             "deploy/nginx/web100-shared-location.conf"
+            ".well-known/acme-challenge/.htaccess"
           )
           for file in "${FILES[@]}"; do
             test -f "$file"
