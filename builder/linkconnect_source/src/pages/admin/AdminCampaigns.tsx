@@ -25,6 +25,7 @@ import { optimizedImageUrl } from '../../lib/optimizedImage';
 import { promoGuideStatusLabel, promoGuideStatusStyle } from '../../lib/campaignPromoGuide';
 import { AdminCampaignPromoGuidePanel } from '../../components/admin/AdminCampaignPromoGuidePanel';
 
+/** 관리자 CPA/CPS 광고상품 목록·등록 (썸네일은 campaign-thumbnail API) */
 const categoryOptions = ['금융', '법률', '병원', '교육', '생활서비스', '렌탈', '기타'];
 
 const statusFilterOptions = [
