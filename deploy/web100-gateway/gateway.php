@@ -29,27 +29,36 @@ $headers = array(
 );
 
 $body = file_get_contents('php://input');
-$forward = array('Accept:', 'Accept-Language:', 'Content-Type:', 'Cookie:');
+$forwardAllow = array('accept', 'accept-language', 'content-type', 'cookie', 'user-agent');
 foreach ($_SERVER as $key => $value) {
     if (strpos($key, 'HTTP_') !== 0) {
         continue;
     }
     $name = str_replace('_', '-', substr($key, 5));
     $lower = strtolower($name);
-    if (in_array($lower, array('host', 'connection', 'content-length'), true)) {
+    if (!in_array($lower, $forwardAllow, true)) {
         continue;
     }
     $headers[] = $name . ': ' . $value;
 }
 
+if (!function_exists('curl_init')) {
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'WEB100 gateway: PHP curl extension required';
+    exit;
+}
+
 $ch = curl_init($target);
 curl_setopt_array($ch, array(
-    CURLOPT_CUSTOMREQUEST => $method,
-    CURLOPT_HTTPHEADER    => $headers,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HEADER        => true,
-    CURLOPT_FOLLOWLOCATION => false,
-    CURLOPT_TIMEOUT       => 120,
+    CURLOPT_CUSTOMREQUEST    => $method,
+    CURLOPT_HTTPHEADER       => $headers,
+    CURLOPT_RETURNTRANSFER   => true,
+    CURLOPT_HEADER           => true,
+    CURLOPT_FOLLOWLOCATION   => false,
+    CURLOPT_CONNECTTIMEOUT   => 8,
+    CURLOPT_TIMEOUT          => 25,
+    CURLOPT_IPRESOLVE        => CURL_IPRESOLVE_V4,
 ));
 if ($body !== false && $body !== '' && !in_array($method, array('GET', 'HEAD'), true)) {
     curl_setopt($ch, CURLOPT_POSTFIELDS, $body);

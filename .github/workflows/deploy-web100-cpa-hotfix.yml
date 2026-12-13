@@ -47,6 +47,8 @@ jobs:
             mkdir -p "$ROOT/web100"
             cp deploy/web100-gateway/.htaccess "$ROOT/web100/.htaccess"
             cp deploy/web100-gateway/gateway.php "$ROOT/web100/gateway.php"
+            cp deploy/web100-gateway/index.php "$ROOT/web100/index.php"
+            cp deploy/web100-gateway/upstream-probe.php "$ROOT/web100/upstream-probe.php"
           fi
           find "$ROOT" -name '._*' -delete 2>/dev/null || true
           php -l "$ROOT/plugin/linkconnect/_common.php"
@@ -73,15 +75,18 @@ jobs:
           for path in \
             "/plugin/linkconnect/install/apply_web100_cpa_campaign.php" \
             "/web100/"; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr${path}" || echo "000")
+            code=$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr${path}" || echo "000")
             echo "https://onoffcpa.icrm.co.kr${path} => HTTP ${code}"
           done
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/plugin/linkconnect/install/apply_web100_cpa_campaign.php" || echo "000")
+          code=$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/plugin/linkconnect/install/apply_web100_cpa_campaign.php" || echo "000")
           if [ "$code" = "404" ]; then
             echo "::error::apply_web100_cpa_campaign.php still 404"
             exit 1
           fi
-          web_code=$(curl -sS -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/web100/" || echo "000")
+          echo "=== upstream probe (onoffcpa -> web100) ==="
+          curl -sS --max-time 45 "https://onoffcpa.icrm.co.kr/web100/upstream-probe.php" || echo "probe_failed"
+          echo
+          web_code=$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/web100/" || echo "000")
           if [ "$web_code" != "200" ]; then
             echo "::error::/web100/ expected 200, got ${web_code}"
             exit 1
