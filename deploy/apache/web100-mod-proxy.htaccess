@@ -1,0 +1,15 @@
+# Try Apache mod_proxy first (faster than PHP curl on some iwinv hosts).
+<IfModule mod_ssl.c>
+SSLProxyEngine on
+</IfModule>
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /web100/
+RewriteRule ^(.*)$ https://web100.icrm.co.kr/$1 [P,L,QSA]
+</IfModule>
+<IfModule mod_proxy.c>
+ProxyPassReverse / https://web100.icrm.co.kr/
+</IfModule>
+<IfModule mod_headers.c>
+Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>
