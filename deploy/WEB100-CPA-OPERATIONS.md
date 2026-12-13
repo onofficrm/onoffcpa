@@ -1,5 +1,7 @@
 # WEB100 × 온오프CPA 운영 반영 런북
 
+> **상태 (2026-12-14):** 연동 **운영 반영·E2E 완료**. web100_2 프로젝트에서 개발 **종료** — 유지보수·캠페인 활성화는 운영 절차만.
+
 > 코드·검증 산출물: `md/web100-cpa-shared-integration-handoff.md`, `WEB100-CPA-INTEGRATION-PROMPT.md`  
 > Nginx 스니펫: `deploy/nginx/web100-shared-location.conf`
 
@@ -7,7 +9,9 @@
 
 | 항목 | 상태 |
 | --- | --- |
-| `https://onoffcpa.icrm.co.kr/web100/` | **적용 방식: 브라우저 iframe** (`deploy/web100-gateway/index.html` + `.htaccess`). iwinv 아웃바운드 차단으로 PHP/mod_proxy 프록시는 불가 |
+| `https://onoffcpa.icrm.co.kr/web100/` | **200, iframe 게이트웨이** (`deploy/web100-gateway/index.html` → `web100.icrm.co.kr?…&cpa_gateway=1`). iwinv 아웃바운드 차단으로 PHP 프록시는 사용 안 함 |
+| E2E 클릭0·상담1·중복0 | **PASS** — WEB100 `scripts/cpa-web100-e2e.ps1` (`ONOFFCPA_ADMIN_PASSWORD`, 검증 후 `CPA-WEB100` draft 복귀) |
+| DNS `onoffcpa` A | **`115.68.168.240` 유지** — 2026-12-14 iCRM edge 이전 시도 시 Let's Encrypt가 구 IP 캐시로 발급 실패·rate limit → 원복. edge 프록시는 방문자 IP가 VPS IP로 바뀌는 문제(`REMOTE_ADDR`)도 있어 보류 |
 | 온오프CPA 오리진 | `115.68.168.240`, 응답 `Server: Apache` |
 | 워크스테이션 → `rebuildonoff@115.68.168.240` SSH | **22 타임아웃/거부** → VPS 경유 FTP (`deploy/workstation-web100-cpa-ops-via-vps.sh`) |
 | WEB100 운영 `.env` CPA 키 | `remote-install-web100.sh` 반영 **완료** (2026-12-14 재배포) |
@@ -18,7 +22,7 @@
 
 **현재 적용(2026-12-14):** `/web100/`(및 하위 경로)은 정적 `index.html`이 `https://web100.icrm.co.kr{경로}?{원래 쿼리}&cpa_gateway=1`을 전체 화면 iframe으로 띄웁니다. CPA 서버는 외부로 접속하지 않습니다. WEB100은 `Content-Security-Policy: frame-ancestors 'self' https://onoffcpa.icrm.co.kr`로 CPA에서만 삽입을 허용하고(관리자 경로는 차단 유지), iframe + `cpa_gateway=1`일 때 CPA 모드(카카오 숨김·RION 픽셀 끔·`lkCode` 전달)로 동작합니다. 상담 저장은 web100에 직접 들어가므로 CORS·공용 IP 제한 문제가 없습니다. 아래 DNS 이전은 **필요 없음**(대안으로만 보관).
 
-**(대안, 미적용) 프록시 방식:** `onoffcpa.icrm.co.kr` A 레코드를 `115.68.230.52`로 변경 → iCRM VPS에 `onoffcpa.icrm.co.kr-edge.conf` + `snippets/web100-shared-location.conf` 활성화 → `certbot` → `nginx -t` → reload. 레거시 경로는 동일 conf의 `proxy_pass https://115.68.168.240` 로 유지.
+**(대안, 미적용) 프록시 방식:** `onoffcpa.icrm.co.kr` A 레코드를 `115.68.230.52`로 변경 → iCRM VPS에 `onoffcpa.icrm.co.kr-edge.conf` + `snippets/web100-shared-location.conf` 활성화 → `certbot` → `nginx -t` → reload. 레거시 경로는 동일 conf의 `proxy_pass https://115.68.168.240` 로 유지. 다시 시도하려면 (1) 원 서버에 `X-Forwarded-For` 기반 실제 IP 복원 코드를 먼저 배포, (2) 인증서를 DNS 변경 **전에** 확보(`.well-known/acme-challenge/.htaccess`가 원 서버 챌린지를 `web100.icrm.co.kr`로 넘김), (3) 그다음 DNS 변경 + `deploy/enable-onoffcpa-edge-icrm.sh` 순서로 진행.
 
 Apache-only 오리진(iwinv 단독 호스팅 유지 시)에서는 스니펫의 `sub_filter`를 그대로 쓰기 어렵습니다. iwinv에서 **HTTPS용 사용자 Nginx include**가 가능한지 호스팅 패널/지원으로 먼저 확인하세요. 불가하면 동일 동작의 리버스 프록시(Apache `mod_proxy`+`mod_substitute` 또는 별도 프록시) 대안을 검토합니다.
 
@@ -71,17 +75,18 @@ powershell -ExecutionPolicy Bypass -File deploy/push-web100-icrm.ps1
 4. 관리자 → 캠페인 목록에서 `CPA-WEB100`, 상태 **검수중(draft)**, 랜딩 `https://onoffcpa.icrm.co.kr/web100/` 확인.
 5. **사용자 승인 전 금지:** `activate`, 파트너 링크·단가 확정·정산 테스트.
 
-## 4. E2E 검증 (Nginx + WEB100 배포 + draft 후)
+## 4. E2E 검증 (게이트웨이 + WEB100 배포 + draft 캠페인)
 
-프롬프트 체크리스트 (`WEB100-CPA-INTEGRATION-PROMPT.md` § 검증):
+자동: WEB100 저장소 `npm run verify:cpa-e2e` → `scripts/cpa-web100-e2e.ps1` (환경 변수 `ONOFFCPA_ADMIN_PASSWORD`).
 
-- `/web100/` 및 중첩 JS/CSS/이미지/`/web100/api/*` 200
-- `X-Robots-Tag: noindex`, canonical은 `web100.icrm.co.kr`
+수동 체크리스트 (`WEB100-CPA-INTEGRATION-PROMPT.md` § 검증):
+
+- `/web100/` 및 iframe 내 web100 자산·`/api/consultations` 200
 - 직접 `web100.icrm.co.kr` 동작 유지, CPA 경로에 카카오 CTA 없음
 - 테스트 파트너 링크 **클릭만** → 전환 0
-- 신규 상담 1건 → 전환 1
+- 신규 상담 1건 → 전환 1 (`cpaForwarded`)
 - 동일 전화 10분 내 재제출 → 추가 전환 0
-- 테스트 개인정보 삭제
+- WEB100 상담 DB·CPA pending 전환에서 테스트 개인정보 삭제/무효 처리
 
 ## 5. 승인 대기 항목
 
