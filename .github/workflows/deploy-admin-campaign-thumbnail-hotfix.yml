@@ -1,6 +1,6 @@
 name: Deploy admin campaign thumbnail SPA hotfix
 
-# 관리자 광고상품 썸네일 업로드 SPA 수정 → 빌드 후 imports만 FTP
+# 관리자 광고상품 썸네일 업로드 SPA — 빌드 후 imports만 FTP (workflow v1)
 on:
   workflow_dispatch:
   push:
