@@ -44,13 +44,11 @@ jobs:
             mkdir -p "$ROOT/$(dirname "$file")"
             cp "$file" "$ROOT/$file"
           done
+          # iwinv shared hosting blocks outbound HTTPS (PHP curl and mod_proxy both fail),
+          # so /web100/ is a static page that frames web100.icrm.co.kr in the browser.
           mkdir -p "$ROOT/web100"
-          if [ -d deploy/web100-gateway ]; then
-            cp deploy/web100-gateway/.htaccess "$ROOT/web100/.htaccess"
-            cp deploy/web100-gateway/gateway.php "$ROOT/web100/gateway.php"
-            cp deploy/web100-gateway/index.php "$ROOT/web100/index.php"
-            cp deploy/web100-gateway/upstream-probe.php "$ROOT/web100/upstream-probe.php"
-          fi
+          cp deploy/web100-gateway/.htaccess "$ROOT/web100/.htaccess"
+          cp deploy/web100-gateway/index.html "$ROOT/web100/index.html"
           find "$ROOT" -name '._*' -delete 2>/dev/null || true
           php -l "$ROOT/plugin/linkconnect/_common.php"
           php -l "$ROOT/plugin/linkconnect/inc/campaign_web100.php"
@@ -84,13 +82,14 @@ jobs:
             echo "::error::apply_web100_cpa_campaign.php still 404"
             exit 1
           fi
-          echo "=== upstream probe (onoffcpa -> web100) ==="
-          curl -sS --max-time 45 "https://onoffcpa.icrm.co.kr/web100/upstream-probe.php" || echo "probe_failed"
-          echo
-          web_code=$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' "https://onoffcpa.icrm.co.kr/web100/" || echo "000")
-          if [ "$web_code" != "200" ]; then
-            echo "::warning::/web100/ expected 200, got ${web_code} (enable iCRM edge nginx after DNS A->115.68.230.52)"
-          fi
+          for path in "/web100/" "/web100/pricing"; do
+            web_code=$(curl -sS --max-time 45 -o /tmp/web100_gateway.html -w '%{http_code}' "https://onoffcpa.icrm.co.kr${path}" || echo "000")
+            echo "https://onoffcpa.icrm.co.kr${path} => HTTP ${web_code}"
+            if [ "$web_code" != "200" ] || ! grep -q 'cpa_gateway' /tmp/web100_gateway.html; then
+              echo "::error::${path} expected 200 iframe gateway, got ${web_code}"
+              exit 1
+            fi
+          done
 
       - name: Seed WEB100 draft campaign (admin)
         env:

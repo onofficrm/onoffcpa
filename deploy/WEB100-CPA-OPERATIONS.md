@@ -7,7 +7,7 @@
 
 | 항목 | 상태 |
 | --- | --- |
-| `https://onoffcpa.icrm.co.kr/web100/` | **iwinv→VPS 아웃바운드 차단** 시 PHP/mod_proxy 게이트웨이 불가 → **DNS를 iCRM VPS로 올린 뒤** `deploy/nginx/onoffcpa.icrm.co.kr-edge.conf` 사용 |
+| `https://onoffcpa.icrm.co.kr/web100/` | **적용 방식: 브라우저 iframe** (`deploy/web100-gateway/index.html` + `.htaccess`). iwinv 아웃바운드 차단으로 PHP/mod_proxy 프록시는 불가 |
 | 온오프CPA 오리진 | `115.68.168.240`, 응답 `Server: Apache` |
 | 워크스테이션 → `rebuildonoff@115.68.168.240` SSH | **22 타임아웃/거부** → VPS 경유 FTP (`deploy/workstation-web100-cpa-ops-via-vps.sh`) |
 | WEB100 운영 `.env` CPA 키 | `remote-install-web100.sh` 반영 **완료** (2026-12-14 재배포) |
@@ -16,7 +16,9 @@
 
 **iwinv(115.68.168.240)에서 WEB100 VPS(115.68.230.52)로 PHP/cURL·mod_proxy 아웃바운드가 타임아웃**되는 경우가 확인되었습니다. 이 경우 `.htaccess` PHP 게이트웨이·Apache `[P]`는 동작하지 않습니다.
 
-**권장 해결:** `onoffcpa.icrm.co.kr` A 레코드를 `115.68.230.52`로 변경 → iCRM VPS에 `onoffcpa.icrm.co.kr-edge.conf` + `snippets/web100-shared-location.conf` 활성화 → `certbot` → `nginx -t` → reload. 레거시 경로는 동일 conf의 `proxy_pass https://115.68.168.240` 로 유지.
+**현재 적용(2026-12-14):** `/web100/`(및 하위 경로)은 정적 `index.html`이 `https://web100.icrm.co.kr{경로}?{원래 쿼리}&cpa_gateway=1`을 전체 화면 iframe으로 띄웁니다. CPA 서버는 외부로 접속하지 않습니다. WEB100은 `Content-Security-Policy: frame-ancestors 'self' https://onoffcpa.icrm.co.kr`로 CPA에서만 삽입을 허용하고(관리자 경로는 차단 유지), iframe + `cpa_gateway=1`일 때 CPA 모드(카카오 숨김·RION 픽셀 끔·`lkCode` 전달)로 동작합니다. 상담 저장은 web100에 직접 들어가므로 CORS·공용 IP 제한 문제가 없습니다. 아래 DNS 이전은 **필요 없음**(대안으로만 보관).
+
+**(대안, 미적용) 프록시 방식:** `onoffcpa.icrm.co.kr` A 레코드를 `115.68.230.52`로 변경 → iCRM VPS에 `onoffcpa.icrm.co.kr-edge.conf` + `snippets/web100-shared-location.conf` 활성화 → `certbot` → `nginx -t` → reload. 레거시 경로는 동일 conf의 `proxy_pass https://115.68.168.240` 로 유지.
 
 Apache-only 오리진(iwinv 단독 호스팅 유지 시)에서는 스니펫의 `sub_filter`를 그대로 쓰기 어렵습니다. iwinv에서 **HTTPS용 사용자 Nginx include**가 가능한지 호스팅 패널/지원으로 먼저 확인하세요. 불가하면 동일 동작의 리버스 프록시(Apache `mod_proxy`+`mod_substitute` 또는 별도 프록시) 대안을 검토합니다.
 
