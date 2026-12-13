@@ -1029,6 +1029,7 @@ if (!function_exists('lc_db_run_migrations')) {
                 `clog_recording_url` varchar(500) NOT NULL DEFAULT '',
                 `clog_recording_id` varchar(100) NOT NULL DEFAULT '',
                 `cv_id` bigint unsigned NOT NULL DEFAULT 0,
+                `clog_peer_sync` tinyint(1) NOT NULL DEFAULT 0,
                 `clog_created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (`clog_id`),
                 UNIQUE KEY `uk_clog_provider_call_id` (`clog_provider_call_id`),

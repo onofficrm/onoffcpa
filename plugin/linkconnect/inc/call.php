@@ -212,6 +212,170 @@ if (!function_exists('lc_call_logs_ensure_dedupe_schema')) {
     }
 }
 
+if (!function_exists('lc_call_logs_ensure_peer_sync_schema')) {
+    /**
+     * call_logs.clog_peer_sync — 자매 사이트(온오프CPA) 콜디비만 미러링, 로컬 파트너 미연결 표시.
+     *
+     * @return array{ok:bool,message:string}
+     */
+    function lc_call_logs_ensure_peer_sync_schema()
+    {
+        static $done = false;
+        if ($done) {
+            return array('ok' => true, 'message' => 'ready');
+        }
+        if (!lc_db_installed() || !lc_db_table_exists(lc_table('call_logs'))) {
+            return array('ok' => false, 'message' => 'call_logs 없음');
+        }
+
+        $clog = lc_table('call_logs');
+        if (!lc_db_column_exists($clog, 'clog_peer_sync')) {
+            lc_sql_query(
+                " ALTER TABLE `{$clog}`
+                  ADD COLUMN `clog_peer_sync` tinyint(1) NOT NULL DEFAULT 0 AFTER `cv_id` ",
+                false
+            );
+        }
+
+        $done = true;
+
+        return array('ok' => true, 'message' => 'clog_peer_sync ready');
+    }
+}
+
+if (!function_exists('lc_call_log_row_is_peer_sync_only')) {
+    /**
+     * @param array<string,mixed>|int $row_or_clog_id
+     */
+    function lc_call_log_row_is_peer_sync_only($row_or_clog_id)
+    {
+        if (is_array($row_or_clog_id)) {
+            return !empty($row_or_clog_id['clog_peer_sync']);
+        }
+        $clog_id = (int) $row_or_clog_id;
+        if ($clog_id <= 0 || !lc_db_installed() || !lc_db_table_exists(lc_table('call_logs'))) {
+            return false;
+        }
+        if (!lc_db_column_exists(lc_table('call_logs'), 'clog_peer_sync')) {
+            return false;
+        }
+        $row = lc_sql_fetch(" SELECT clog_peer_sync FROM `" . lc_table('call_logs') . "` WHERE clog_id = '{$clog_id}' LIMIT 1 ");
+
+        return is_array($row) && !empty($row['clog_peer_sync']);
+    }
+}
+
+if (!function_exists('lc_call_sync_sanitize_rows_for_peer')) {
+    /**
+     * 자매 사이트로 보낼 때 파트너·캠페인·광고주 식별자 제거 (통화 원본만).
+     *
+     * @param array<int,array<string,mixed>> $rows
+     * @return array<int,array<string,mixed>>
+     */
+    function lc_call_sync_sanitize_rows_for_peer(array $rows)
+    {
+        $drop = array(
+            'pt_id', 'ptId', 'partnerId', 'partnerCode', 'partnerName', 'partnerPrice',
+            'cp_id', 'cpId', 'campaignId', 'mt_id', 'mtId', 'merchantId',
+            'cn_id', 'cnId', 'car_id', 'carId', 'cv_id', 'cvId',
+            'skipConversion', 'peerSyncOnly',
+        );
+        $out = array();
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            foreach ($drop as $key) {
+                unset($row[$key]);
+            }
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+}
+
+if (!function_exists('lc_call_logs_repair_peer_sync_bindings')) {
+    /**
+     * clog_peer_sync=1 통화로그에서 로컬 파트너·캠페인·전환 연결을 제거(정책 정합).
+     *
+     * @param array{dryRun?:bool,limit?:int} $opts
+     * @return array{ok:bool,message:string,scanned:int,cleared:int,dryRun?:bool}
+     */
+    function lc_call_logs_repair_peer_sync_bindings(array $opts = array())
+    {
+        if (!lc_db_installed() || !lc_db_table_exists(lc_table('call_logs'))) {
+            return array('ok' => false, 'message' => 'call_logs 없음', 'scanned' => 0, 'cleared' => 0);
+        }
+        if (function_exists('lc_call_logs_ensure_peer_sync_schema')) {
+            lc_call_logs_ensure_peer_sync_schema();
+        }
+        $clog = lc_table('call_logs');
+        if (!lc_db_column_exists($clog, 'clog_peer_sync')) {
+            return array('ok' => false, 'message' => 'clog_peer_sync 컬럼 없음', 'scanned' => 0, 'cleared' => 0);
+        }
+
+        $dry_run = !empty($opts['dryRun']);
+        $limit = isset($opts['limit']) ? max(1, (int) $opts['limit']) : 20000;
+        $result = lc_sql_query(
+            " SELECT clog_id FROM `{$clog}`
+              WHERE clog_peer_sync = 1
+                AND (pt_id > 0 OR cp_id > 0 OR mt_id > 0 OR cn_id > 0 OR car_id > 0 OR cv_id > 0)
+              ORDER BY clog_id ASC
+              LIMIT {$limit} ",
+            false
+        );
+        if (!$result) {
+            return array('ok' => false, 'message' => '조회 실패', 'scanned' => 0, 'cleared' => 0);
+        }
+
+        $ids = array();
+        while ($row = sql_fetch_array($result)) {
+            $id = (int) ($row['clog_id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        $scanned = count($ids);
+        if ($scanned === 0) {
+            return array(
+                'ok' => true,
+                'message' => '정리할 peer 동기화 로그 없음',
+                'scanned' => 0,
+                'cleared' => 0,
+                'dryRun' => $dry_run,
+            );
+        }
+
+        if ($dry_run) {
+            return array(
+                'ok' => true,
+                'message' => "peer 동기화 로그 {$scanned}건에서 파트너/캠페인 연결 해제 예정 (dryRun)",
+                'scanned' => $scanned,
+                'cleared' => $scanned,
+                'dryRun' => true,
+            );
+        }
+
+        $id_list = implode(',', array_map('intval', $ids));
+        lc_sql_query(
+            " UPDATE `{$clog}` SET
+                pt_id = 0, cp_id = 0, mt_id = 0, cn_id = 0, car_id = 0, cv_id = 0
+              WHERE clog_id IN ({$id_list}) ",
+            false
+        );
+
+        return array(
+            'ok' => true,
+            'message' => "peer 동기화 로그 {$scanned}건 파트너·캠페인·전환 연결 해제",
+            'scanned' => $scanned,
+            'cleared' => $scanned,
+            'dryRun' => false,
+        );
+    }
+}
+
 if (!function_exists('lc_call_number_format')) {
     /**
      * 표시용 하이픈 포맷. 예: 050369821000 → 0503-6982-1000
@@ -1641,11 +1805,20 @@ if (!function_exists('lc_call_logs_rematch_unmatched')) {
         $clog = lc_table('call_logs');
         $only_unmatched = !isset($opts['onlyUnmatched']) || !empty($opts['onlyUnmatched']);
         $limit = isset($opts['limit']) ? max(1, (int) $opts['limit']) : 5000;
+        $peer_sync_clause = '';
+        if (function_exists('lc_call_logs_ensure_peer_sync_schema')) {
+            lc_call_logs_ensure_peer_sync_schema();
+            if (lc_db_column_exists($clog, 'clog_peer_sync')) {
+                $peer_sync_clause = ' AND clog_peer_sync = 0 ';
+            }
+        }
+
         $where = $only_unmatched ? " pt_id = '0' " : ' 1=1 ';
         // pt_id=0 이어도 cp만 있는 경우 재시도 허용
         if ($only_unmatched) {
             $where = " (pt_id = '0' OR cp_id = '0') ";
         }
+        $where .= $peer_sync_clause;
 
         $summary = array(
             'ok' => true,
@@ -1797,6 +1970,12 @@ if (!function_exists('lc_call_logs_backfill_conversions')) {
         $force = !empty($opts['force']);
         $dry_run = !empty($opts['dryRun']);
         $where = " cv_id = '0' AND cp_id > '0' AND pt_id > '0' ";
+        if (function_exists('lc_call_logs_ensure_peer_sync_schema')) {
+            lc_call_logs_ensure_peer_sync_schema();
+            if (lc_db_column_exists($clog, 'clog_peer_sync')) {
+                $where .= " AND clog_peer_sync = 0 ";
+            }
+        }
         if (!empty($opts['cpId'])) {
             $where .= " AND cp_id = '" . (int) $opts['cpId'] . "' ";
         }
@@ -2015,9 +2194,15 @@ if (!function_exists('lc_call_ingest_log')) {
             return array('ok' => false, 'message' => '가상번호(virtualNumber)가 필요합니다.');
         }
 
+        $peer_sync_only = !empty($payload['peerSyncOnly']);
+
         $clog_table = lc_table('call_logs');
         lc_call_logs_ensure_dedupe_schema();
+        if (function_exists('lc_call_logs_ensure_peer_sync_schema')) {
+            lc_call_logs_ensure_peer_sync_schema();
+        }
         $has_dedupe = lc_db_column_exists($clog_table, 'clog_dedupe_key');
+        $has_peer_sync = lc_db_column_exists($clog_table, 'clog_peer_sync');
         $dedupe_key = lc_call_log_build_dedupe_key($virtual_number, $caller, $started_at, $duration, $result);
 
         // 중복 통화 방지 (provider call id)
@@ -2093,12 +2278,20 @@ if (!function_exists('lc_call_ingest_log')) {
             }
         }
 
-        $assignment = lc_call_assignment_by_number($virtual_number);
-        $pt_id = $assignment ? (int) $assignment['pt_id'] : 0;
-        $cp_id = $assignment ? (int) $assignment['cp_id'] : 0;
-        $mt_id = $assignment ? (int) $assignment['mt_id'] : 0;
-        $cn_id = $assignment ? (int) $assignment['cn_id'] : 0;
-        $car_id = $assignment ? (int) $assignment['car_id'] : 0;
+        if ($peer_sync_only) {
+            $pt_id = 0;
+            $cp_id = 0;
+            $mt_id = 0;
+            $cn_id = 0;
+            $car_id = 0;
+        } else {
+            $assignment = lc_call_assignment_by_number($virtual_number);
+            $pt_id = $assignment ? (int) $assignment['pt_id'] : 0;
+            $cp_id = $assignment ? (int) $assignment['cp_id'] : 0;
+            $mt_id = $assignment ? (int) $assignment['mt_id'] : 0;
+            $cn_id = $assignment ? (int) $assignment['cn_id'] : 0;
+            $car_id = $assignment ? (int) $assignment['car_id'] : 0;
+        }
 
         $dedupe_sql = '';
         if ($has_dedupe) {
@@ -2106,6 +2299,7 @@ if (!function_exists('lc_call_ingest_log')) {
                 ? ", clog_dedupe_key = '" . lc_sql_escape($dedupe_key) . "'"
                 : ', clog_dedupe_key = NULL';
         }
+        $peer_sync_sql = ($has_peer_sync && $peer_sync_only) ? ', clog_peer_sync = 1' : '';
 
         lc_sql_query(" INSERT INTO `{$clog_table}` SET
             clog_provider_call_id = '" . lc_sql_escape($provider_call_id) . "'{$dedupe_sql},
@@ -2122,7 +2316,7 @@ if (!function_exists('lc_call_ingest_log')) {
             clog_result = '" . lc_sql_escape($result) . "',
             clog_recording_url = '" . lc_sql_escape($recording_url) . "',
             clog_recording_id = '" . lc_sql_escape($recording_id) . "',
-            cv_id = '0',
+            cv_id = '0'{$peer_sync_sql},
             clog_created_at = NOW() ", false);
 
         $clog_id = (int) lc_sql_insert_id();
@@ -2148,8 +2342,14 @@ if (!function_exists('lc_call_ingest_log')) {
 
         $out = array('ok' => true, 'message' => '통화가 기록되었습니다.', 'clogId' => $clog_id);
 
+        if ($peer_sync_only) {
+            $out['message'] = '온오프CPA 동기화 통화 (로컬 파트너·캠페인 미연결)';
+
+            return $out;
+        }
+
         // 배정 없음 → 미매칭 로그만 남김 (관리자 확인용)
-        if (!$assignment) {
+        if ($pt_id <= 0 && $cp_id <= 0) {
             $out['message'] = '배정되지 않은 가상번호 통화입니다. (미매칭)';
 
             return $out;
@@ -2780,7 +2980,7 @@ if (!function_exists('lc_call_logs_import_bulk')) {
      * @param array<int,array<string,mixed>> $rows
      * @return array{ok:bool,message:string,total:int,imported:int,duplicate:int,failed:int,unmatched:int,items:array<int,array<string,mixed>>}
      */
-    function lc_call_logs_import_bulk(array $rows, $skip_conversion = false)
+    function lc_call_logs_import_bulk(array $rows, $skip_conversion = false, array $opts = array())
     {
         $summary = array(
             'ok'        => true,
@@ -2798,9 +2998,13 @@ if (!function_exists('lc_call_logs_import_bulk')) {
             $summary['repair'] = lc_call_logs_repair_caller_duplicates(2000);
         }
 
+        $peer_sync_only = !empty($opts['peerSyncOnly']);
         foreach ($rows as $row) {
             if ($skip_conversion) {
                 $row['skipConversion'] = true;
+            }
+            if ($peer_sync_only) {
+                $row['peerSyncOnly'] = true;
             }
             $res = lc_call_ingest_log($row);
             $item = array(
@@ -2883,8 +3087,10 @@ if (!function_exists('lc_call_log_sync_secret_ok')) {
 if (!function_exists('lc_call_logs_sync_to_peers')) {
     /**
      * onoffcpa에서 통화내역 import 성공 시 자매 사이트(링크커넥트·트렌드허브)로 동일 rows 전송.
+     * 정책: 자매 사이트에는 콜디비(통화 로그)만 공유 — CPA 전환(광고주 DB)은 생성하지 않음.
      *
      * @param array<int,array<string,mixed>> $rows
+     * @param bool $skip_conversion 로컬 import 옵션(피어 전송에는 미사용)
      * @return array{ok:bool,enabled:bool,message?:string,peers:array<int,array<string,mixed>>}
      */
     function lc_call_logs_sync_to_peers(array $rows, $skip_conversion = false)
@@ -2923,6 +3129,8 @@ if (!function_exists('lc_call_logs_sync_to_peers')) {
 
         $out['enabled'] = true;
         $all_ok = true;
+        // 피어는 항상 통화 로그만 수신 (온오프CPA 로컬 전환 생성 여부와 무관)
+        $peer_skip_conversion = true;
         $chunks = array_chunk($rows, 150);
         foreach ($peers as $base) {
             $peer = array(
@@ -2936,9 +3144,13 @@ if (!function_exists('lc_call_logs_sync_to_peers')) {
                 'unmatched' => 0,
             );
             foreach ($chunks as $chunk) {
+                if (function_exists('lc_call_sync_sanitize_rows_for_peer')) {
+                    $chunk = lc_call_sync_sanitize_rows_for_peer($chunk);
+                }
                 $url = $base . '/plugin/linkconnect/api/call_logs_inbound.php';
                 $body = json_encode(array(
-                    'skipConversion' => $skip_conversion ? 1 : 0,
+                    'skipConversion' => $peer_skip_conversion ? 1 : 0,
+                    'peerSyncOnly'   => 1,
                     'source'         => 'ONOFFCPA',
                     'rows'           => array_values($chunk),
                 ), JSON_UNESCAPED_UNICODE);
@@ -3259,14 +3471,18 @@ if (!function_exists('lc_call_log_to_api')) {
         }
 
         $virtual = lc_call_number_normalize((string) ($row['clog_virtual_number'] ?? ''));
+        $peer_sync = function_exists('lc_call_log_row_is_peer_sync_only')
+            ? lc_call_log_row_is_peer_sync_only($row)
+            : !empty($row['clog_peer_sync']);
         $out = array(
             'clogId'        => (int) $row['clog_id'],
             'virtualNumber' => $virtual !== '' ? lc_call_number_format($virtual) : '',
             'caller'        => $caller_out,
             'callerMasked'  => $caller_masked,
             'unmatched'     => $is_unmatched,
-            'campaign'      => (string) ($row['cp_name'] ?? ''),
-            'partner'       => (string) ($row['pt_code'] ?? '-'),
+            'peerSync'      => $peer_sync,
+            'campaign'      => $peer_sync ? '' : (string) ($row['cp_name'] ?? ''),
+            'partner'       => $peer_sync ? '—' : (string) ($row['pt_code'] ?? '-'),
             'startedAt'     => !empty($row['clog_started_at']) ? date('Y.m.d H:i', strtotime($row['clog_started_at'])) : '',
             'duration'      => (int) $row['clog_duration'],
             'result'        => (string) $row['clog_result'],

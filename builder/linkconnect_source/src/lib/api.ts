@@ -938,6 +938,23 @@ export function bulkAdminRewardPay(ids: number[]) {
   return adminApiPost<{ message: string; count: number }>('ops.php', { action: 'bulk_reward_pay', ids });
 }
 
+export type CleanupDemoAdminCampaignsResult = {
+  message: string;
+  dryRun: boolean;
+  deleted: Array<{ cpId: number; code: string; name: string }>;
+  ended: Array<{ cpId: number; code: string; name: string; reason: string }>;
+  skipped: Array<{ cpId: number; code: string; name: string; reason: string }>;
+  merchantsSuspended: Array<{ mtId: number; company: string; mbId: string }>;
+  removeMerchantIds: number[];
+};
+
+export function cleanupDemoAdminCampaigns(dryRun = false) {
+  return adminApiPost<CleanupDemoAdminCampaignsResult>('ops.php', {
+    action: 'cleanup_demo_admin_campaigns',
+    dryRun,
+  });
+}
+
 export type EventRoiItem = {
   evId: number;
   code: string;
@@ -2696,6 +2713,8 @@ export type CallLog = {
   caller: string;
   callerMasked?: boolean;
   unmatched?: boolean;
+  /** 온오프CPA 자매 사이트 동기화(로컬 파트너·캠페인 미연결) */
+  peerSync?: boolean;
   campaign: string;
   partner: string;
   startedAt: string;

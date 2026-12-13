@@ -3,7 +3,7 @@
  * 자매 사이트 통화내역 동기화 수신 (onoffcpa → linkconnect/trendhub)
  * POST JSON + X-LC-Call-Sync-Secret
  *
- * Body: { rows: [...], skipConversion?: 0|1, source?: string }
+ * Body: { rows: [...], skipConversion?: 0|1, peerSyncOnly?: 0|1, source?: string }
  */
 require_once dirname(__DIR__) . '/_common.php';
 
@@ -33,14 +33,19 @@ if (!$rows) {
 }
 
 // 수신측은 재전파하지 않음 (루프 방지) — sync 함수가 onoffcpa 호스트에서만 push
-$skip_conversion = !empty($body['skipConversion'])
-    || (isset($body['skipConversion']) && (string) $body['skipConversion'] === '1');
+// 자매 사이트 동기화 API: 콜디비(통화 로그)만 반영 — CPA 전환·로컬 파트너/캠페인 연결 없음
+$skip_conversion = true;
+$peer_sync_only = true;
+
+if (function_exists('lc_call_sync_sanitize_rows_for_peer')) {
+    $rows = lc_call_sync_sanitize_rows_for_peer($rows);
+}
 
 if (!function_exists('lc_call_logs_import_bulk')) {
     lc_api_error('콜디비 import 함수를 사용할 수 없습니다.', 'NO_IMPORT', 500);
 }
 
-$result = lc_call_logs_import_bulk($rows, $skip_conversion);
+$result = lc_call_logs_import_bulk($rows, $skip_conversion, array('peerSyncOnly' => $peer_sync_only));
 if (function_exists('lc_admin_log_write')) {
     lc_admin_log_write('call_import_logs_sync', 'call_log', 0, (string) ($result['message'] ?? 'peer sync'), array(
         'source'    => (string) ($body['source'] ?? ''),
@@ -50,6 +55,7 @@ if (function_exists('lc_admin_log_write')) {
         'failed'    => (int) ($result['failed'] ?? 0),
         'unmatched' => (int) ($result['unmatched'] ?? 0),
         'skipConversion' => $skip_conversion,
+        'peerSyncOnly'   => $peer_sync_only,
     ));
 }
 

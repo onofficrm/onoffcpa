@@ -660,6 +660,7 @@ export function AdminCallDb() {
               <li>필요 시 관리자가 풀에서 번호를 <b>수동/직접 배정</b>하거나 회수</li>
               <li>콜업체 통화내역을 <b>복사 붙여넣기</b> 또는 엑셀/CSV <b>업로드</b> (헤더 없어도 표준 열 순서로 자동인식)</li>
               <li>가상번호 기준으로 파트너·광고주 화면에 <b>담당 통화내역만</b> 자동 표시</li>
+              <li>온오프CPA → 링크커넥트 동기화는 <b>통화 원본만</b> 공유 (광고주 DB·로컬 파트너 자동 연결 없음)</li>
               <li>파트너·광고주가 <b>녹음 요청</b> → 최고관리자가 .wav 업로드 후 요청자가 재생</li>
             </ol>
           </div>
@@ -1178,11 +1179,17 @@ export function AdminCallDb() {
                         {l.caller}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium">{l.partner}</div>
-                        {l.campaign ? (
-                          <div className="text-xs text-slate-400">{l.campaign}</div>
+                        {l.peerSync ? (
+                          <div className="text-xs font-bold text-indigo-600">온오프CPA 동기화</div>
                         ) : (
-                          <div className="text-xs text-amber-600 font-medium">미매칭</div>
+                          <>
+                            <div className="font-medium">{l.partner}</div>
+                            {l.campaign ? (
+                              <div className="text-xs text-slate-400">{l.campaign}</div>
+                            ) : (
+                              <div className="text-xs text-amber-600 font-medium">미매칭</div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="px-4 py-3 text-center font-mono">{fmtDuration(l.duration)}</td>

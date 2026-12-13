@@ -164,6 +164,9 @@ if (!defined('LC_ONOFFCPA_LEGACY_URL')) {
 /**
  * 콜디비 통화내역 동기화 (onoffcpa 붙여넣기/업로드 → 링크커넥트·트렌드허브)
  * 수신 API: /plugin/linkconnect/api/call_logs_inbound.php
+ * 정책: 온오프CPA ↔ 링크커넥트 간 자매 동기화는 콜디비(통화 원본)만.
+ * 광고주 CPA DB·로컬 파트너/캠페인 배정은 공유·자동 연결하지 않음 (clog_peer_sync).
+ * (공동 입점 광고주는 LC_MULTI_PLATFORM 별도 경로)
  */
 if (!defined('LC_CALL_LOG_SYNC_ENABLED')) {
     define('LC_CALL_LOG_SYNC_ENABLED', true);

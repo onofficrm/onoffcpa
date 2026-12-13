@@ -13,6 +13,7 @@ on:
       - 'plugin/linkconnect/inc/call_recording_request.php'
       - 'plugin/linkconnect/install/rematch_call_logs.php'
       - 'plugin/linkconnect/install/backfill_call_conversions.php'
+      - 'plugin/linkconnect/install/repair_peer_sync_call_logs.php'
       - 'plugin/linkconnect/install/enable_call_receive_tmp.php'
       - 'plugin/linkconnect/install/apply_missed_call_billing.php'
       - 'plugin/linkconnect/inc/settings.php'
@@ -98,6 +99,7 @@ jobs:
             "plugin/linkconnect/merchant/api/call.php"
             "plugin/linkconnect/install/rematch_call_logs.php"
             "plugin/linkconnect/install/backfill_call_conversions.php"
+            "plugin/linkconnect/install/repair_peer_sync_call_logs.php"
             "plugin/linkconnect/install/enable_call_receive_tmp.php"
             "plugin/linkconnect/install/apply_missed_call_billing.php"
             "plugin/linkconnect/inc/settings.php"

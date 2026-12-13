@@ -336,6 +336,21 @@ if ($method === 'POST') {
         $result['ok'] ? lc_api_success($result) : lc_api_error($result['message'], 'REMATCH_FAILED', 400);
     }
 
+    if ($action === 'repair_peer_sync') {
+        if (!function_exists('lc_call_logs_repair_peer_sync_bindings')) {
+            lc_api_error('peer sync 정리 함수를 사용할 수 없습니다.', 'NO_REPAIR', 500);
+        }
+        $dry_run = !empty($body['dryRun']) || (isset($body['dryRun']) && (string) $body['dryRun'] === '1');
+        $result = lc_call_logs_repair_peer_sync_bindings(array(
+            'dryRun' => $dry_run,
+            'limit' => isset($body['limit']) ? (int) $body['limit'] : 20000,
+        ));
+        if ($result['ok'] && function_exists('lc_admin_log_write')) {
+            lc_admin_log_write('call_repair_peer_sync', 'call_log', 0, (string) ($result['message'] ?? 'peer sync 정리'), $result);
+        }
+        $result['ok'] ? lc_api_success($result) : lc_api_error($result['message'], 'REPAIR_FAILED', 400);
+    }
+
     if ($action === 'backfill_conversions') {
         $result = lc_call_logs_backfill_conversions(array(
             'limit' => isset($body['limit']) ? (int) $body['limit'] : 5000,
