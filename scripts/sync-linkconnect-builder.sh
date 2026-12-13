@@ -12,7 +12,7 @@ LOCK="$DEST/spa-brand.onoffcpa"
 
 # 교차 저장소 경로 방어: 이 스크립트는 onoffcpa 루트에서만 실행
 case "$ROOT" in
-  */onoffcpa) ;;
+  */onoffcpa|*/cpa) ;;
   *)
     echo "sync-linkconnect-builder: REFUSE — ROOT 가 onoffcpa 가 아님: $ROOT" >&2
     echo "  linkconnect 저장소 SPA 를 이 경로로 넣지 마세요." >&2

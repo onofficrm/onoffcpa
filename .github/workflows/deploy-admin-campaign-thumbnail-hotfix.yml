@@ -1,0 +1,101 @@
+name: Deploy admin campaign thumbnail SPA hotfix
+
+# 관리자 광고상품 썸네일 업로드 SPA 수정 → 빌드 후 imports만 FTP
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'builder/linkconnect_source/src/pages/admin/AdminCampaigns.tsx'
+      - 'builder/linkconnect_source/src/lib/adminCampaignThumbnailApi.ts'
+      - '.github/workflows/deploy-admin-campaign-thumbnail-hotfix.yml'
+
+concurrency:
+  group: onoffcpa-admin-campaign-thumbnail-hotfix
+  cancel-in-progress: true
+
+jobs:
+  deploy-admin-campaign-thumbnail-spa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: builder/linkconnect_source/package-lock.json
+
+      - name: Build OnOff CPA SPA
+        run: |
+          set -euo pipefail
+          cd builder/linkconnect_source
+          npm ci
+          npm run build
+          cd ../..
+          SRC="builder/linkconnect_source/dist"
+          DEST="plugin/onoff-builder-bridge/imports/linkconnect"
+          test -f "$SRC/index.html"
+          bash scripts/assert-onoffcpa-spa-branding.sh "$SRC/index.html"
+          mkdir -p "$DEST/assets"
+          rsync -a --delete \
+            --exclude '._*' \
+            --exclude '.DS_Store' \
+            --exclude '*.map' \
+            --exclude 'spa-brand.onoffcpa' \
+            --exclude 'BRANDING.md' \
+            "$SRC/assets/" "$DEST/assets/"
+          cp "$SRC/index.html" "$DEST/index.html"
+          if [[ -d builder/linkconnect_source/public ]]; then
+            rsync -a \
+              --exclude '._*' \
+              --exclude '.DS_Store' \
+              --exclude 'spa-brand.onoffcpa' \
+              --exclude 'BRANDING.md' \
+              builder/linkconnect_source/public/ "$DEST/"
+          fi
+          printf '%s\n' 'brand=onoffcpa' > "$DEST/spa-brand.onoffcpa"
+          bash scripts/assert-onoffcpa-spa-branding.sh --require-lock "$DEST/index.html"
+          JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' "$DEST/index.html" | head -1)
+          test -n "$JS"
+          test -f "$DEST/assets/$JS"
+          echo "Built SPA bundle: $JS"
+
+      - name: Prepare FTP bundle
+        run: |
+          ROOT=".deploy/admin-campaign-thumbnail-hotfix"
+          rm -rf "$ROOT"
+          mkdir -p "$ROOT/plugin/onoff-builder-bridge/imports/linkconnect"
+          rsync -a --exclude '._*' --exclude '.DS_Store' --exclude '*.map' \
+            plugin/onoff-builder-bridge/imports/linkconnect/ \
+            "$ROOT/plugin/onoff-builder-bridge/imports/linkconnect/"
+          find "$ROOT" -name '._*' -delete 2>/dev/null || true
+          echo "Files: $(find "$ROOT" -type f | wc -l)"
+
+      - name: Commit built SPA bundle
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: 'chore: sync admin campaign thumbnail SPA bundle [skip ci]'
+          file_pattern: plugin/onoff-builder-bridge/imports/linkconnect/**
+          skip_dirty_check: true
+
+      - name: FTP upload admin thumbnail SPA hotfix
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: ${{ secrets.FTP_PORT }}
+          protocol: ftp
+          local-dir: .deploy/admin-campaign-thumbnail-hotfix/
+          server-dir: /public_html/
+          state-name: onoffcpa-admin-campaign-thumbnail-hotfix-v1
+          dangerous-clean-slate: false
+          log-level: standard
+          timeout: 300000

@@ -16,6 +16,10 @@ import {
   updateAdminCampaignStatus,
   cleanupDemoAdminCampaigns,
 } from '../../lib/api';
+import {
+  generateAdminCampaignThumbnailAi,
+  uploadAdminCampaignThumbnail,
+} from '../../lib/adminCampaignThumbnailApi';
 import { CPA_THUMBNAIL_ASPECT_CLASS, CPA_THUMBNAIL_SPEC, cpaThumbnailHint } from '../../lib/cpaThumbnail';
 import { optimizedImageUrl } from '../../lib/optimizedImage';
 import { promoGuideStatusLabel, promoGuideStatusStyle } from '../../lib/campaignPromoGuide';
@@ -150,6 +154,8 @@ export function AdminCampaigns() {
   }, []);
 
   const handleRowClick = (campaign: AdminCampaign) => {
+    setThumbnailPreview(null);
+    setPendingThumbnailFile(null);
     setSelectedCampaign(campaign);
     setEditForm(toEditForm(campaign));
     setIsEditMode(false);
@@ -157,26 +163,108 @@ export function AdminCampaigns() {
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [thumbnailUploading, setThumbnailUploading] = useState(false);
+  const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
+  const [pendingThumbnailFile, setPendingThumbnailFile] = useState<File | null>(null);
 
-  const handleAIGenerate = () => {
+  const thumbnailDisplayUrl =
+    thumbnailPreview ||
+    (selectedCampaign?.thumbnailUrl
+      ? optimizedImageUrl(selectedCampaign.thumbnailUrl, { w: 320, fmt: 'jpeg' })
+      : '');
+
+  const applyThumbnailFromServer = (campaign: AdminCampaign | null) => {
+    if (!campaign) {
+      return;
+    }
+    setSelectedCampaign(campaign);
+    if (editForm) {
+      setEditForm(toEditForm(campaign));
+    }
+    setThumbnailPreview(null);
+    setPendingThumbnailFile(null);
+    setCampaigns((prev) => prev.map((row) => (row.id === campaign.id ? { ...row, ...campaign } : row)));
+  };
+
+  const uploadThumbnailForCampaign = async (cpId: number, file: File) => {
+    setThumbnailUploading(true);
+    setError('');
+    try {
+      const result = await uploadAdminCampaignThumbnail(cpId, file);
+      applyThumbnailFromServer(result.campaign);
+      setSuccessMessage(result.message || '썸네일이 등록되었습니다.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '썸네일 업로드에 실패했습니다.');
+      throw err;
+    } finally {
+      setThumbnailUploading(false);
+    }
+  };
+
+  const handleAIGenerate = async () => {
+    const cpId = editForm?.id || selectedCampaign?.id || 0;
+    if (cpId <= 0) {
+      setError('AI 썸네일은 광고상품을 먼저 저장한 뒤 사용할 수 있습니다.');
+      return;
+    }
+
     setIsGenerating(true);
-    setTimeout(() => {
+    setError('');
+    try {
+      const result = await generateAdminCampaignThumbnailAi({ cpId });
+      applyThumbnailFromServer(result.campaign);
+      setSuccessMessage(result.message || 'AI 썸네일이 등록되었습니다.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI 썸네일 생성에 실패했습니다.');
+    } finally {
       setIsGenerating(false);
-    }, 2000);
+    }
   };
 
   const handleThumbnailClick = () => {
-    if (isEditMode) {
+    if (isEditMode && !thumbnailUploading) {
       fileInputRef.current?.click();
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     e.target.value = '';
+    if (!file || !isEditMode) {
+      return;
+    }
+
+    const maxBytes = CPA_THUMBNAIL_SPEC.maxMb * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setError(`파일 크기가 허용 범위를 초과합니다. (최대 ${CPA_THUMBNAIL_SPEC.maxMb}MB)`);
+      return;
+    }
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      setError('JPG, PNG, WEBP 이미지만 업로드할 수 있습니다.');
+      return;
+    }
+
+    const preview = URL.createObjectURL(file);
+    setThumbnailPreview(preview);
+
+    const cpId = editForm?.id || 0;
+    if (cpId <= 0) {
+      setPendingThumbnailFile(file);
+      setSuccessMessage('썸네일을 적용하려면 아래 저장을 눌러 광고상품을 먼저 등록해 주세요.');
+      return;
+    }
+
+    try {
+      await uploadThumbnailForCampaign(cpId, file);
+    } catch {
+      setThumbnailPreview(null);
+    }
   };
 
   const handleCreateNew = () => {
     const draft = toEditForm(null, true);
+    setThumbnailPreview(null);
+    setPendingThumbnailFile(null);
     setSelectedCampaign(null);
     setEditForm(draft);
     setIsEditMode(true);
@@ -215,6 +303,14 @@ export function AdminCampaigns() {
         setSuccessMessage(
           `${result.message || '저장되었습니다.'} 메인/CPA 목록 노출 단가(파트너): ${result.campaign.partnerPrice.toLocaleString()}원 · 광고주 차감: ${result.campaign.advertiserPrice.toLocaleString()}원`
         );
+        if (pendingThumbnailFile && result.campaign.id > 0) {
+          const pending = pendingThumbnailFile;
+          try {
+            await uploadThumbnailForCampaign(result.campaign.id, pending);
+          } catch {
+            /* 오류 메시지는 uploadThumbnailForCampaign에서 설정 */
+          }
+        }
       } else {
         setSuccessMessage(result.message || '저장되었습니다.');
       }
@@ -530,10 +626,15 @@ export function AdminCampaigns() {
                           onClick={handleThumbnailClick}
                         >
                           <input type="file" ref={fileInputRef} className="hidden" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} />
-                          {editForm.code !== '신규등록' ? (
-                            <img src="https://images.unsplash.com/photo-1557682250-33bd709cbe85?auto=format&fit=crop&q=80&w=1200&h=900" alt="Thumbnail" className="w-full h-full object-cover" />
+                          {thumbnailDisplayUrl ? (
+                            <img src={thumbnailDisplayUrl} alt="Thumbnail" className="w-full h-full object-cover" />
                           ) : (
                             <Image className="w-6 h-6 text-slate-300" />
+                          )}
+                          {thumbnailUploading && (
+                            <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
+                              <Loader2 className="w-5 h-5 text-cyan-600 animate-spin" />
+                            </div>
                           )}
                           {isEditMode && (
                             <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
@@ -544,13 +645,27 @@ export function AdminCampaigns() {
                         <div className="flex-1 min-w-0 self-stretch">
                           {isEditMode ? (
                             <div className="flex flex-col gap-1.5 h-full">
-                              <div className="border-2 border-dashed border-slate-200 rounded-xl px-2 py-1.5 flex flex-col items-center justify-center text-center hover:bg-slate-50 hover:border-cyan-300 transition-colors cursor-pointer flex-1" onClick={handleThumbnailClick}>
+                              <div
+                                className={`border-2 border-dashed border-slate-200 rounded-xl px-2 py-1.5 flex flex-col items-center justify-center text-center hover:bg-slate-50 hover:border-cyan-300 transition-colors flex-1 ${thumbnailUploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}
+                                onClick={handleThumbnailClick}
+                              >
                                 <Upload className="w-4 h-4 text-cyan-500 mb-0.5" />
-                                <span className="text-xs font-medium text-slate-600">업로드</span>
+                                <span className="text-xs font-medium text-slate-600">
+                                  {thumbnailUploading ? '업로드 중…' : '업로드'}
+                                </span>
                               </div>
-                              <button onClick={handleAIGenerate} disabled={isGenerating} className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-colors shadow-sm disabled:opacity-50 py-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleAIGenerate()}
+                                disabled={isGenerating || thumbnailUploading}
+                                className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-colors shadow-sm disabled:opacity-50 py-1.5"
+                              >
                                 {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} AI 생성
                               </button>
+                            </div>
+                          ) : thumbnailDisplayUrl ? (
+                            <div className="h-full min-h-[4.5rem] flex items-center text-sm text-slate-600 bg-slate-50 rounded-xl px-4 border border-slate-100">
+                              등록된 썸네일이 있습니다. 수정하려면 편집을 눌러 주세요.
                             </div>
                           ) : (
                             <div className="h-full min-h-[4.5rem] flex items-center text-sm text-slate-500 bg-slate-50 rounded-xl px-4 border border-slate-100">
