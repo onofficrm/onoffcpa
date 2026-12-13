@@ -1,6 +1,6 @@
 <?php
 /**
- * One-shot: ensure superadmin member cpaadmin with given password and cf_admin.
+ * One-shot: ensure superadmin member admin with given password and cf_admin.
  * Deploy temporarily, call ?action=run, then delete from server.
  */
 header('Content-Type: application/json; charset=utf-8');
@@ -17,8 +17,8 @@ define('_GNUBOARD_', true);
 include_once __DIR__ . '/common.php';
 
 $out = array('ok' => false);
-$admin_id = 'cpaadmin';
-$plain = 'a123456@';
+$admin_id = 'admin';
+$plain = 'A123456@';
 
 if (!function_exists('get_encrypt_string') || !function_exists('sql_query')) {
     $out['error'] = 'gnuboard helpers missing';
@@ -41,7 +41,7 @@ if (!$mb || empty($mb['mb_id'])) {
         mb_name = '" . sql_escape_string($nick) . "',
         mb_nick = '" . sql_escape_string($nick) . "',
         mb_nick_date = '" . sql_escape_string(G5_TIME_YMD) . "',
-        mb_email = 'cpaadmin@onoffcpa.icrm.co.kr',
+        mb_email = 'admin@onoffcpa.icrm.co.kr',
         mb_homepage = '',
         mb_level = 10,
         mb_sex = '',
@@ -77,7 +77,7 @@ if (!$mb || empty($mb['mb_id'])) {
     $mb = get_member($admin_id);
 }
 
-// Point cf_admin to cpaadmin (superadmin identity)
+// Point cf_admin to admin (superadmin identity)
 sql_query(" UPDATE `{$config_table}` SET cf_admin = '" . sql_escape_string($admin_id) . "' ");
 
 // Refresh config in-process
@@ -97,6 +97,6 @@ $out['mbId'] = (string) ($mb2['mb_id'] ?? '');
 $out['mbLevel'] = (int) ($mb2['mb_level'] ?? 0);
 $out['passwordCheck'] = (bool) $check;
 $out['pwPrefix'] = substr((string) ($mb2['mb_password'] ?? ''), 0, 4);
-$out['message'] = $out['ok'] ? 'cpaadmin superadmin ready' : 'setup incomplete';
+$out['message'] = $out['ok'] ? 'admin superadmin ready' : 'setup incomplete';
 
 echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
