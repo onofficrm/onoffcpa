@@ -77,9 +77,24 @@ if ($method === 'POST') {
         lc_api_error($result['message'], 'CREATE_FAILED', 400);
     }
 
+    $link = isset($result['link']) && is_array($result['link']) ? $result['link'] : null;
+    if ($link !== null && !empty($link['code']) && function_exists('lc_link_get_with_campaign')) {
+        $with = lc_link_get_with_campaign((string) $link['code']);
+        if (is_array($with) && trim((string) ($with['cp_landing_url'] ?? '')) !== '') {
+            $track_url = (string) ($link['url'] ?? '');
+            if ($track_url !== '' && empty($link['referralUrl'])) {
+                // 구 파트너 SPA는 landingUrl 을 먼저 복사 — 전용 랜딩이 있으면 /r/ 로 보내 클릭 집계 후 랜딩 이동
+                $link['landingUrl'] = $track_url;
+            }
+            if (function_exists('lc_link_resolve_redirect_url')) {
+                $link['promoLandingUrl'] = lc_link_resolve_redirect_url($with);
+            }
+        }
+    }
+
     lc_api_success(array(
         'message' => $result['message'],
-        'link'    => $result['link'],
+        'link'    => $link !== null ? $link : $result['link'],
     ));
 }
 

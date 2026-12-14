@@ -19,6 +19,22 @@ $success = '';
 $tracking_base = is_array($link) ? (string) ($link['cp_tracking_base_url'] ?? '') : '';
 $landing_url = $code !== '' ? lc_landing_public_url($code, $tracking_base) : lc_link_tracking_base_url();
 
+// 캠페인에 전용 랜딩(cp_landing_url)이 있으면 /c/ 폼 대신 실제 랜딩으로 이동 (파트너 홍보 링크가 /c/ 로 복사된 경우)
+if (
+    is_array($link)
+    && $_SERVER['REQUEST_METHOD'] === 'GET'
+    && !$done
+    && function_exists('lc_link_resolve_redirect_url')
+) {
+    $partner_landing = lc_link_resolve_redirect_url($link);
+    if (
+        $partner_landing !== ''
+        && strcasecmp(rtrim($partner_landing, '/'), rtrim($landing_url, '/')) !== 0
+    ) {
+        goto_url($partner_landing);
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_array($link)) {
     $result = lc_conversion_create_from_link($link, array(
         'name'    => isset($_POST['name']) ? (string) $_POST['name'] : '',

@@ -593,6 +593,23 @@ if (!function_exists('lc_link_status_label')) {
     }
 }
 
+if (!function_exists('lc_link_partner_landing_url')) {
+    /**
+     * 파트너 홍보용 상담 랜딩 URL — cp_landing_url 이 있으면 lkCode 를 붙인 실제 랜딩, 없으면 /c/{code} 폼.
+     */
+    function lc_link_partner_landing_url(array $row)
+    {
+        $lk_code = trim((string) ($row['lk_code'] ?? ''));
+        $tracking_base = isset($row['cp_tracking_base_url']) ? (string) $row['cp_tracking_base_url'] : '';
+
+        if ($lk_code !== '' && array_key_exists('cp_landing_url', $row)) {
+            return lc_link_resolve_redirect_url($row);
+        }
+
+        return lc_landing_public_url($lk_code, $tracking_base);
+    }
+}
+
 if (!function_exists('lc_link_to_api')) {
     function lc_link_to_api(array $row)
     {
@@ -606,7 +623,7 @@ if (!function_exists('lc_link_to_api')) {
             'channel'     => (string) $row['lk_channel'],
             'subId'       => (string) $row['lk_sub_id'],
             'url'         => lc_link_public_url($row['lk_code'], $tracking_base),
-            'landingUrl'  => lc_landing_public_url($row['lk_code'], $tracking_base),
+            'landingUrl'  => lc_link_partner_landing_url($row),
             'clicks'      => (int) ($row['click_cnt'] ?? 0),
             'received'    => (int) ($row['received_cnt'] ?? 0),
             'approved'    => (int) ($row['approved_cnt'] ?? 0),

@@ -180,8 +180,8 @@ export function PartnerSearch() {
       });
       const promo =
         result.link?.referralUrl ||
-        result.link?.landingUrl ||
         result.link?.url ||
+        result.link?.landingUrl ||
         '';
       if (promo) {
         setLinkResult(promo);

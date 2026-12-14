@@ -1,0 +1,46 @@
+name: Deploy partner landing hotfix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'c/index.php'
+      - 'plugin/linkconnect/inc/link.php'
+      - 'plugin/linkconnect/partner/api/links.php'
+      - '.github/workflows/deploy-partner-landing-hotfix.yml'
+
+concurrency:
+  group: onoffcpa-partner-landing-hotfix
+  cancel-in-progress: false
+
+jobs:
+  ftp-deploy:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare hotfix bundle
+        run: |
+          ROOT=".deploy/partner-landing-hotfix"
+          rm -rf "$ROOT"
+          mkdir -p "$ROOT/c" "$ROOT/plugin/linkconnect/inc" "$ROOT/plugin/linkconnect/partner/api"
+          cp c/index.php "$ROOT/c/"
+          cp plugin/linkconnect/inc/link.php "$ROOT/plugin/linkconnect/inc/"
+          cp plugin/linkconnect/partner/api/links.php "$ROOT/plugin/linkconnect/partner/api/"
+
+      - name: FTP upload partner landing hotfix
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: ${{ secrets.FTP_PORT }}
+          protocol: ftp
+          local-dir: .deploy/partner-landing-hotfix/
+          server-dir: /public_html/
+          state-name: onoffcpa-partner-landing-hotfix-v1
+          log-level: minimal
